@@ -20,6 +20,7 @@ Exits non-zero on any error.
 """
 
 import argparse
+import json
 import re
 import shutil
 import sys
@@ -44,7 +45,28 @@ TEMPLATE_KEYS = [
     "VOL_DC_IDX", "VOL_AC_IDX", "VOL_SEMI_IDX", "VOL_DIGITAL_IDX", "VOL_REF_IDX", "VOL_EXPER_IDX",
     "LICENSE_PATH", "ATTRIBUTION_PATH",
     "JS_PATH", "LOGO_PATH", "LOGO_SVG",
+    "VOLUME_NAME", "VOLUME_TOC_JSON",
 ]
+
+# Volume directories in reading order, paired with their display names.
+VOLUME_DIRS = ["DC", "AC", "Semi", "Digital", "Ref", "Exper"]
+VOLUME_NAMES = {
+    "DC": "DC Circuits",
+    "AC": "AC Circuits",
+    "Semi": "Semiconductors",
+    "Digital": "Digital",
+    "Ref": "Reference",
+    "Exper": "Experiments",
+}
+
+# Chapter entries in a volume's index page look like:
+#   <li><a Href="EXP_2.html">Chapter 2: BASIC CONCEPTS AND TEST EQUIPMENT</a>
+# Only same-directory chapter files match; the "Master Index" link points to
+# ../index.htm and is excluded because of the leading directory component.
+_CHAPTER_LINK_RE = re.compile(
+    r'<a\b[^>]*\bhref\s*=\s*["\']?([A-Za-z0-9_]+\.html?)["\']?[^>]*>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
 
 # Upstream pages include hosting/validation badge links from these domains
 _BADGE_DOMAINS_RE = re.compile(r"ibiblio\.org|validator\.w3\.org|gnu\.org", re.IGNORECASE)
@@ -183,6 +205,45 @@ def _fix_cross_volume_links(content: str, src: Path) -> str:
     )
 
 
+def extract_volume_chapters(index_path: Path) -> list[dict[str, str]]:
+    """Parse a volume's index page into an ordered list of {href, text} chapters.
+
+    Reads the upstream volume index (e.g. Exper/index.html) and returns one
+    entry per chapter/appendix link, preserving document order. Cross-volume
+    links such as the "Master Index" are skipped automatically because the
+    regex only matches same-directory filenames. Hrefs are normalised to
+    .html so they resolve against the built output.
+    """
+    for candidate in (index_path, index_path.with_suffix(".htm")):
+        if candidate.exists():
+            content = candidate.read_text(encoding="utf-8", errors="replace")
+            break
+    else:
+        return []
+
+    chapters: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for href, label in _CHAPTER_LINK_RE.findall(content):
+        text = re.sub(r"<[^>]+>", "", label)         # strip inner markup (<b>, <u>, …)
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text:
+            continue
+        href_html = re.sub(r"\.htm$", ".html", href, flags=re.IGNORECASE)
+        if href_html in seen:
+            continue
+        seen.add(href_html)
+        chapters.append({"href": href_html, "text": text})
+    return chapters
+
+
+def build_volume_manifest(input_dir: Path) -> dict[str, list[dict[str, str]]]:
+    """Build a {volume_dir: [chapters]} manifest from each volume's index page."""
+    manifest: dict[str, list[dict[str, str]]] = {}
+    for vol in VOLUME_DIRS:
+        manifest[vol] = extract_volume_chapters(input_dir / vol / "index.html")
+    return manifest
+
+
 def _extract_chapter_title(content: str) -> str | None:
     """Extract chapter title from <meta name="description" content="...">."""
     m = re.search(
@@ -229,9 +290,20 @@ def render_template(tmpl_path: Path, subs: dict[str, str]) -> str:
     return text.strip()
 
 
-def inject_file(src: Path, dst: Path, depth: int) -> None:
-    """Read src, inject overlay elements, write to dst."""
+def inject_file(src: Path, dst: Path, depth: int,
+                volume_name: str = "", volume_chapters: list[dict[str, str]] | None = None) -> None:
+    """Read src, inject overlay elements, write to dst.
+
+    When the page belongs to a volume, ``volume_name`` and ``volume_chapters``
+    populate the sidebar's chapter list so every chapter of that volume is
+    reachable from the navigation. They are empty for the homepage.
+    """
     subs = resolve_paths(depth)
+    subs["VOLUME_NAME"] = volume_name
+    subs["VOLUME_TOC_JSON"] = (
+        json.dumps(volume_chapters, ensure_ascii=False, separators=(",", ":"))
+        if volume_chapters else ""
+    )
     css_href = f"{'../' * depth}css/open-circuits.css"
     js_href  = f"{'../' * depth}js/navigation.js"
     css_link  = f'<link rel="stylesheet" href="{css_href}">'
@@ -398,6 +470,8 @@ def main() -> None:
 
     # ── Process HTML files ────────────────────────────────────────────────────
 
+    volume_manifest = build_volume_manifest(input_dir)
+
     html_files = sorted(
         f for ext in ("*.html", "*.htm") for f in input_dir.rglob(ext)
     )
@@ -408,7 +482,14 @@ def main() -> None:
             rel = rel.with_suffix(".html")
         dst = output_dir / rel
         depth = len(rel.parts) - 1
-        inject_file(src, dst, depth)
+        # Pages that live directly inside a volume directory get that volume's
+        # chapter list in the sidebar.
+        vol = rel.parts[0] if len(rel.parts) > 1 else ""
+        inject_file(
+            src, dst, depth,
+            volume_name=VOLUME_NAMES.get(vol, ""),
+            volume_chapters=volume_manifest.get(vol),
+        )
 
     print(f"Processed {len(html_files)} HTML page(s) → {output_dir}")
 
