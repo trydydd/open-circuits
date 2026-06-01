@@ -21,6 +21,7 @@ Checklist from TODO.md Phase 5:
   [x] No-JS fallback: <noscript> hides sidebar; image nav preserved
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -287,6 +288,103 @@ class TestActiveVolumeIndicator:
         js = (REPO_ROOT / "overlay" / "js" / "navigation.js").read_text()
         assert "markActiveVolume" in js
         assert "is-active" in js
+
+
+# ── 4b. Per-volume chapter list ──────────────────────────────────────────────
+
+KUPHALDT_EXP_INDEX = """\
+<html>
+<head><title>Volume VI (Experiments) - Table of Contents</title></head>
+<body bgColor=white>
+<ul>
+<li><a Href="../index.htm"><b>Master Index</b></a>
+<li><a Href="EXP_1.html">Chapter 1: INTRODUCTION</a>
+<li><a Href="EXP_2.html">Chapter 2: BASIC CONCEPTS AND TEST EQUIPMENT</a>
+<li><a Href="EXP_A1.html">Appendix 1: ABOUT THIS BOOK</a>
+</ul>
+</body>
+</html>
+"""
+
+KUPHALDT_EXP_1 = """\
+<html>
+<head><title>Introduction - Lessons In Electric Circuits, Volume VI</title></head>
+<body bgColor=white>
+<a href="index.html"><img src=previous.jpg alt="Previous"></a>
+<a href="index.html"><img src=contents.jpg alt="Contents"></a>
+<a href="EXP_2.html"><img src=next.jpg alt="Next"></a><br><br>
+<h2><u><a name="xtocid1">Electronics as science</a></u></h2>
+<p>Hands-on experimentation is vital.</p>
+</body>
+</html>
+"""
+
+
+@pytest.fixture(scope="module")
+def injected_exper(tmp_path_factory):
+    src = tmp_path_factory.mktemp("src_exper")
+    out = tmp_path_factory.mktemp("out_exper")
+    exper = src / "Exper"
+    exper.mkdir()
+    (exper / "index.html").write_text(KUPHALDT_EXP_INDEX)
+    (exper / "EXP_1.html").write_text(KUPHALDT_EXP_1)
+    # A root-level page that belongs to no volume.
+    (src / "index.htm").write_text(KUPHALDT_EXP_1)
+    _inject(src, out)
+    return out
+
+
+class TestVolumeChapterList:
+    """Every chapter of a volume is embedded so the sidebar can list them."""
+
+    def _manifest(self, out):
+        page = out / "Exper" / "EXP_1.html"
+        s = soup(page)
+        el = s.find("script", id="oc-volume-toc")
+        assert el is not None, "oc-volume-toc manifest not injected"
+        return el, json.loads(el.string)
+
+    def test_manifest_present_with_volume_name(self, injected_exper):
+        el, _ = self._manifest(injected_exper)
+        assert el["data-volume-name"] == "Experiments"
+
+    def test_manifest_lists_every_chapter_in_order(self, injected_exper):
+        _, data = self._manifest(injected_exper)
+        assert [c["href"] for c in data] == [
+            "EXP_1.html", "EXP_2.html", "EXP_A1.html",
+        ]
+        assert data[0]["text"] == "Chapter 1: INTRODUCTION"
+        assert data[2]["text"] == "Appendix 1: ABOUT THIS BOOK"
+
+    def test_manifest_excludes_master_index(self, injected_exper):
+        _, data = self._manifest(injected_exper)
+        assert all("index" not in c["href"].lower() for c in data)
+        assert all("Master Index" not in c["text"] for c in data)
+
+    def test_manifest_inside_oc_header(self, injected_exper):
+        """Inside .oc-header so the content-integrity check strips it."""
+        page = injected_exper / "Exper" / "EXP_1.html"
+        s = soup(page)
+        header = s.find(class_="oc-header")
+        assert header is not None
+        assert header.find("script", id="oc-volume-toc") is not None
+
+    def test_non_volume_page_has_empty_manifest(self, injected_exper):
+        page = injected_exper / "index.html"
+        s = soup(page)
+        el = s.find("script", id="oc-volume-toc")
+        assert el is not None
+        assert el["data-volume-name"] == ""
+        assert (el.string or "").strip() == ""
+
+    def test_js_reads_manifest_and_renders_chapters(self):
+        js = (REPO_ROOT / "overlay" / "js" / "navigation.js").read_text()
+        assert "oc-volume-toc" in js
+        assert "oc-chapters" in js
+
+    def test_css_defines_chapters_block(self):
+        css = (REPO_ROOT / "overlay" / "css" / "open-circuits.css").read_text()
+        assert ".oc-chapters" in css
 
 
 # ── 5. First chapter: no redundant Prev button ───────────────────────────────
