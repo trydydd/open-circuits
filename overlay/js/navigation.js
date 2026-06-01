@@ -57,6 +57,37 @@
     return items;
   }
 
+  function escapeText(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // Build-time chapter manifest for the current volume, embedded by
+  // inject_overlay.py as <script type="application/json" id="oc-volume-toc">.
+  // Embedding (rather than fetching index.html at runtime) keeps the chapter
+  // list working offline, including when pages are opened over file://.
+  function getVolumeChapters() {
+    var el = document.getElementById('oc-volume-toc');
+    if (!el) return null;
+    var raw = (el.textContent || '').trim();
+    if (!raw) return null;
+    try {
+      var chapters = JSON.parse(raw);
+      if (!chapters || !chapters.length) return null;
+      return { name: el.getAttribute('data-volume-name') || '', chapters: chapters };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function currentFileName() {
+    var path = window.location.pathname;
+    var slash = path.lastIndexOf('/');
+    return slash === -1 ? path : path.slice(slash + 1);
+  }
+
   /* ── 3. Render sidebar content ────────────────────────────────────────── */
   function renderSidebar(tocItems, nav) {
     var sidebar = document.getElementById(SIDEBAR_ID);
@@ -82,6 +113,28 @@
       html += '<div class="oc-chnav__arrows">' + arrows + '</div>';
     }
     html += '</div>';
+
+    // Chapter list for the current volume — lets the reader reach every
+    // chapter (e.g. each Experiments chapter) without leaving the page.
+    var vol = getVolumeChapters();
+    if (vol) {
+      var here = currentFileName();
+      html += '<nav class="oc-chapters" aria-label="Chapters in this volume">';
+      html += '<p class="oc-toc__heading">' + escapeText(vol.name || 'Chapters') + '</p>';
+      html += '<ol class="oc-toc__list">';
+      for (var c = 0; c < vol.chapters.length; c++) {
+        var ch       = vol.chapters[c];
+        var isHere    = ch.href === here;
+        var activeCls = isHere ? ' is-active' : '';
+        var ariaCur   = isHere ? ' aria-current="page"' : '';
+        html += '<li class="oc-toc__item">';
+        html += '<a class="oc-toc__link oc-chapters__link' + activeCls + '"' + ariaCur +
+                ' href="' + ch.href + '">' + escapeText(ch.text) + '</a>';
+        html += '</li>';
+      }
+      html += '</ol>';
+      html += '</nav>';
+    }
 
     // Table of contents
     if (tocItems.length) {

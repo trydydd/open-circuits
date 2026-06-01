@@ -717,6 +717,22 @@ body.sidebar-closed .oc-sidebar {
 }
 
 /* =========================================================================
+   Sidebar chapter list — every chapter of the current volume
+   ========================================================================= */
+
+.oc-chapters {
+  padding: 0 var(--space-md) var(--space-md);
+  margin-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--oc-border);
+}
+
+/* Upstream chapter labels are set in capitals ("Chapter 2: DC CIRCUITS");
+   keep them as-is but slightly smaller so long titles stay tidy. */
+.oc-chapters__link {
+  font-size: 0.82rem;
+}
+
+/* =========================================================================
    Sidebar volume list — mobile only (header vol-nav is hidden on small screens)
    ========================================================================= */
 
