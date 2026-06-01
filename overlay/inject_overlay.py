@@ -42,7 +42,6 @@ LOGO_SRC = OVERLAY_DIR / "logo.svg"
 TEMPLATE_KEYS = [
     "INDEX_PATH",
     "VOL_DC", "VOL_AC", "VOL_SEMI", "VOL_DIGITAL", "VOL_REF", "VOL_EXPER",
-    "VOL_DC_IDX", "VOL_AC_IDX", "VOL_SEMI_IDX", "VOL_DIGITAL_IDX", "VOL_REF_IDX", "VOL_EXPER_IDX",
     "LICENSE_PATH", "ATTRIBUTION_PATH",
     "JS_PATH", "LOGO_PATH", "LOGO_SVG",
     "VOLUME_NAME", "VOLUME_TOC_JSON",
@@ -88,23 +87,20 @@ def resolve_paths(depth: int) -> dict[str, str]:
     p = "../" * depth
     return {
         "INDEX_PATH":       f"{p}index.html",
-        "VOL_DC":           f"{p}DC/DC_1.html",
-        "VOL_AC":           f"{p}AC/AC_1.html",
-        "VOL_SEMI":         f"{p}Semi/SEMI_1.html",
-        "VOL_DIGITAL":      f"{p}Digital/DIGI_1.html",
-        "VOL_REF":          f"{p}Ref/REF_1.html",
-        "VOL_EXPER":        f"{p}Exper/EXP_1.html",
+        # Volume links land on each volume's contents page (its index), which
+        # lists every chapter — not Chapter 1 — so readers can choose where to
+        # start rather than being dropped into the introduction.
+        "VOL_DC":           f"{p}DC/index.html",
+        "VOL_AC":           f"{p}AC/index.html",
+        "VOL_SEMI":         f"{p}Semi/index.html",
+        "VOL_DIGITAL":      f"{p}Digital/index.html",
+        "VOL_REF":          f"{p}Ref/index.html",
+        "VOL_EXPER":        f"{p}Exper/index.html",
         "LICENSE_PATH":     f"{p}LICENSE.txt",
         "ATTRIBUTION_PATH": f"{p}ATTRIBUTION.md",
         "JS_PATH":          f"{p}js/",
         "LOGO_PATH":        f"{p}logo.svg",
         "LOGO_SVG":         _load_inline_logo(),
-        "VOL_DC_IDX":       f"{p}DC/index.html",
-        "VOL_AC_IDX":       f"{p}AC/index.html",
-        "VOL_SEMI_IDX":     f"{p}Semi/index.html",
-        "VOL_DIGITAL_IDX":  f"{p}Digital/index.html",
-        "VOL_REF_IDX":      f"{p}Ref/index.html",
-        "VOL_EXPER_IDX":    f"{p}Exper/index.html",
     }
 
 

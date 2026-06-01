@@ -226,8 +226,10 @@ class TestPhase4Injection:
         assert 'href="../index.html"' in page.read_text()
 
     def test_subdir_page_vol_nav_has_dotdot_prefix(self, output_html):
+        # Volume links target the volume's contents page (its index), with the
+        # correct depth-relative ../ prefix from a subdirectory page.
         page = next(output_html.rglob("DC/*.html"))
-        assert 'href="../DC/DC_1.html"' in page.read_text()
+        assert 'href="../DC/index.html"' in page.read_text()
 
     def test_subdir_footer_links_use_dotdot(self, output_html):
         page = next(output_html.rglob("DC/*.html"))

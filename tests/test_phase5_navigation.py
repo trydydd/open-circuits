@@ -280,6 +280,16 @@ class TestActiveVolumeIndicator:
         dc_link = s.find(class_="oc-vol-nav").find_all("a")[0]
         assert "DC/" in dc_link["href"]
 
+    def test_vol_nav_links_point_to_volume_index(self, injected_dc2):
+        """Clicking a volume lands on its contents page, not Chapter 1."""
+        page = injected_dc2 / "DC" / "DC_2.html"
+        s = soup(page)
+        hrefs = [a["href"] for a in s.find(class_="oc-vol-nav").find_all("a")]
+        assert hrefs == [
+            "../DC/index.html", "../AC/index.html", "../Semi/index.html",
+            "../Digital/index.html", "../Ref/index.html", "../Exper/index.html",
+        ]
+
     def test_css_defines_is_active_vol_nav(self):
         css = (REPO_ROOT / "overlay" / "css" / "open-circuits.css").read_text()
         assert ".oc-vol-nav a.is-active" in css
